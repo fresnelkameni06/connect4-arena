@@ -1,0 +1,37 @@
+# ============================================================
+# Orchestration locale — Connect4 Arena
+#
+# Lance backend et frontend d'une seule commande :
+#
+#     docker compose up
+#
+# Puis ouvrir http://localhost:5173
+#
+# À noter : ceci est un environnement LOCAL. En production, les deux
+# services sont déployés séparément (backend sur Render, frontend sur
+# Vercel) ; ce fichier ne sert qu'au développement et à la démonstration.
+# ============================================================
+
+services:
+
+  # ─── Backend : API FastAPI ─────────────────────────────────
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      # Autorise le frontend local à appeler l'API.
+      - CORS_ORIGINS=["http://localhost:5173"]
+
+  # ─── Frontend : application React servie par nginx ─────────
+  frontend:
+    build: ./frontend
+    ports:
+      - "5173:80"
+    environment:
+      # URL de l'API vue depuis le NAVIGATEUR : c'est la machine hôte,
+      # donc localhost:8000, et non le nom du service backend (qui
+      # n'existe que dans le réseau interne de Docker).
+      - VITE_API_URL=http://localhost:8000
+    depends_on:
+      - backend

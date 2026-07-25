@@ -1,0 +1,75 @@
+# ============================================================
+# CI/CD — GitHub Actions — Connect4 Arena
+# Fichier : .github/workflows/ci_cd.yml
+#
+# Pipeline en trois temps :
+#   1. tests  — lance pytest à chaque push et pull request.
+#   2. build  — construit l'image Docker, seulement si les tests passent.
+#   3. deploy — déclenche le redéploiement Render, seulement sur un push
+#               vers main et seulement si le build a réussi.
+#
+# Garde-fou : chaque étape dépend de la précédente (needs). Un test
+# rouge, et rien n'est déployé — l'ancienne version reste en ligne.
+#
+# Pré-requis (une seule fois) :
+#   - Render : Auto-Deploy = OFF (sinon double déploiement).
+#   - Render : récupérer le Deploy Hook du service backend.
+#   - GitHub : Settings → Secrets and variables → Actions →
+#              créer le secret RENDER_DEPLOY_HOOK_API.
+#   - Le frontend est sur Vercel, qui se déploie seul : rien à faire ici.
+# ============================================================
+
+name: CI-CD
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+
+  # ─── JOB 1 : Tests ─────────────────────────────────────────
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installer les dépendances
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Lancer les tests
+        working-directory: backend
+        run: pytest -v
+
+  # ─── JOB 2 : Build Docker ──────────────────────────────────
+  build:
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Construire l'image Docker
+        working-directory: backend
+        run: docker build -t connect4-arena-api .
+
+  # ─── JOB 3 : Déploiement Render ────────────────────────────
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - name: Déployer l'API sur Render
+        run: |
+          echo "Tests et build réussis — déclenchement du déploiement..."
+          curl -f -X POST "${{ secrets.RENDER_DEPLOY_HOOK_API }}"
